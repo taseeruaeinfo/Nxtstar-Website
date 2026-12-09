@@ -2,6 +2,8 @@
 
 .blog-post-page {
     padding: 2rem 0;
+    max-width: 780px;
+    margin: 0 auto;
 }
 
 /* Blog Post Header */
@@ -209,4 +211,20 @@
         padding: 0.75rem 1.5rem;
         font-size: 0.95rem;
     }
+}
+/* Readable article width and safe media, so long posts do not stretch across the whole screen. */
+.blog-post-content { overflow-wrap: anywhere; }
+.blog-post-content img,
+.blog-post-content video,
+.blog-post-content iframe { max-width: 100%; height: auto; border-radius: 8px; }
+.blog-post-content figure { margin: 1.5rem 0; }
+.blog-post-content figcaption { font-size: 0.875rem; color: #6c757d; margin-top: 0.5rem; }
+.blog-post-content table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.blog-post-content th, .blog-post-content td { border: 1px solid #e3e6ea; padding: 0.5rem 0.75rem; }
+.blog-post-content pre { overflow-x: auto; max-width: 100%; }
+.blog-post-content ol { margin-bottom: 1.5rem; padding-left: 2rem; }
+.blog-post-content section, .blog-post-content div { max-width: 100%; box-sizing: border-box; }
+@media (max-width: 767px) {
+    .blog-post-page { padding: 1rem 0; }
+    .blog-post-content { font-size: 1.0625rem; }
 }
