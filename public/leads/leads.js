@@ -1,7 +1,7 @@
 /*
  * Lead capture for static sites (shared by tuwaiq.ae, albaselrealestate.ae and nxtstar.ae).
  *
- * Any WhatsApp link on the page first opens a short form (name and phone required).
+ * Any WhatsApp link on the page first opens a short form (required for a call; WhatsApp opens even if left blank).
  * The form has two buttons, WhatsApp and Call. Either one saves the details as a row in the Google Sheet (via its
  * Apps Script web app) and opens WhatsApp (with the visitor's details in the message) or starts the call. Phone links (tel:) are left alone unless config sets gateCalls: true.
  * Optional config wording: text: { eyebrow, title, subjectLabel }.
@@ -143,7 +143,7 @@
 
   function composeMessage(f, waText) {
     var base = waText || (C.greeting || 'Hi, I am from your website.') + (f.subject ? '\nI would like to enquire about: ' + f.subject : '');
-    var lines = [base, '', 'Name: ' + f.name];
+    var lines = f.name ? [base, '', 'Name: ' + f.name] : [base];
     var labels = fieldLabels();
     ['interest', 'timeframe', 'travellers', 'budget', 'notes'].forEach(function (k) {
       var v = clean(f[k], 400);
@@ -255,6 +255,13 @@
     box.hidden = !message;
   }
 
+  // Accept Arabic and Persian digits, and drop the invisible direction marks that come with pasted numbers.
+  function normalizePhone(value) {
+    return clean(String(value || '')
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, '')
+      .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) & 15); }), 30);
+  }
+
   function onSubmit(e) {
     e.preventDefault();
     // Which button was pressed: WhatsApp or call. The Enter key presses the first one.
@@ -266,7 +273,7 @@
     var d = state.details || {};
     var f = {
       name: clean(data.get('name'), 100),
-      phone: clean(data.get('phone'), 30),
+      phone: normalizePhone(data.get('phone')),
       email: clean(data.get('email'), 200),
       timeframe: clean(d.timeframe, 120),
       travellers: clean(d.travellers, 100),
@@ -275,17 +282,27 @@
       notes: cleanMultiline(d.notes, 2000),
       subject: state.subject
     };
-    if (f.name.length < 2) { showError('Please enter your name.'); form.querySelector('#sl-name').focus(); return; }
-    if (f.phone.replace(/\D/g, '').length < 7 || !/^[+0-9 ()\-.]+$/.test(f.phone)) {
-      showError('Please enter a valid phone number, including the country code.');
-      form.querySelector('#sl-phone').focus();
-      return;
+    var nameOk = f.name.length >= 2;
+    var phoneOk = f.phone.replace(/\D/g, '').length >= 7 && /^[+0-9 ()\-.]+$/.test(f.phone);
+    var emailOk = !f.email || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email);
+    // WhatsApp never waits for the form: the chat itself shows the visitor's number. A call needs the details.
+    var direct = way === 'wa';
+    if (direct) {
+      if (!nameOk) f.name = '';
+      if (!emailOk) f.email = '';
+    } else {
+      if (!nameOk) { showError('Please enter your name.'); form.querySelector('#sl-name').focus(); return; }
+      if (!phoneOk) {
+        showError('Please enter a valid phone number, including the country code.');
+        form.querySelector('#sl-phone').focus();
+        return;
+      }
+      if (!emailOk) { showError('Please check your email address.'); form.querySelector('#sl-email').focus(); return; }
     }
-    if (f.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) { showError('Please check your email address.'); form.querySelector('#sl-email').focus(); return; }
     showError('');
 
     writeJson('localStorage', CONTACT_KEY, { name: f.name, phone: f.phone, email: f.email });
-    var savedLead = saveLead(buildRecord(f, state.source));
+    var savedLead = phoneOk ? saveLead(buildRecord(Object.assign({}, f, { name: f.name || 'Not given' }), state.source)) : null;
 
     var url = waUrl(composeMessage(f, state.waText), state.whatsapp);
     var done = dialog.querySelector('.sl-done');
@@ -299,7 +316,7 @@
     }
     var waBtn = done.querySelector('[data-sl-wa]');
     waBtn.setAttribute('href', url);
-    done.querySelector('[data-sl-thanks]').textContent = 'Thank you, ' + f.name.split(' ')[0] + '.';
+    done.querySelector('[data-sl-thanks]').textContent = f.name ? 'Thank you, ' + f.name.split(' ')[0] + '.' : 'Thank you.';
 
     var status = done.querySelector('[data-sl-done-text]');
     status.setAttribute('role', 'status');
@@ -315,6 +332,7 @@
     else openWhatsApp(url);
     var currentSubmission = {};
     state.submission = currentSubmission;
+    if (!savedLead) return;
     var timer = setTimeout(function () {
       if (state.submission === currentSubmission) status.textContent = 'We have not confirmed receipt yet. Please send your enquiry on WhatsApp or call us.';
     }, 10000);
