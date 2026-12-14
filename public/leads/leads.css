@@ -93,3 +93,5 @@
 /* NXTSTAR brand: blue accent and Inter. */
 .sl-dialog { --sl-accent: #2563eb; --sl-accent-dark: #1d4ed8; --sl-ink: #0f172a; --sl-muted: #64748b; --sl-line: #e2e8f0; --sl-soft: #f8fafc; font-family: 'Inter', Arial, sans-serif; }
 .sl-submit, .sl-choice { font-family: 'Inter', Arial, sans-serif; }
+
+button.sl-alt { width: 100%; margin-top: 10px; cursor: pointer; }

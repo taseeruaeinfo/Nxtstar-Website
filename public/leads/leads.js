@@ -2,8 +2,8 @@
  * Lead capture for static sites (shared by tuwaiq.ae, albaselrealestate.ae and nxtstar.ae).
  *
  * Any WhatsApp link on the page first opens a short form (name and phone required).
- * The details are saved as a row in the Google Sheet (via its Apps Script web app), then WhatsApp opens with the
- * visitor's details in the message. Phone links (tel:) are left alone unless config sets gateCalls: true.
+ * The form has two buttons, WhatsApp and Call. Either one saves the details as a row in the Google Sheet (via its
+ * Apps Script web app) and opens WhatsApp (with the visitor's details in the message) or starts the call. Phone links (tel:) are left alone unless config sets gateCalls: true.
  * Optional config wording: text: { eyebrow, title, subjectLabel }.
  *
  * Settings come from /leads/config.js (window.SITE_LEADS).
@@ -226,6 +226,7 @@
       trap,
       el('p', { class: 'sl-error', role: 'alert', hidden: '' }),
       el('button', { type: 'submit', class: 'sl-submit', 'data-sl-submit': '' }),
+      el('button', { type: 'submit', class: 'sl-choice sl-alt', 'data-sl-alt': '' }),
       privacy
     );
 
@@ -256,6 +257,8 @@
 
   function onSubmit(e) {
     e.preventDefault();
+    // Which button was pressed: WhatsApp or call. The Enter key presses the first one.
+    var way = (e.submitter && e.submitter.getAttribute('data-sl-way')) || (state.callFirst ? 'call' : 'wa');
     var data = new FormData(form);
     if (data.get('company_website')) { dialog.close(); return; } // bot
     // Only name, phone and email are asked. Anything a page already knows (dates or notes from a
@@ -300,13 +303,16 @@
 
     var status = done.querySelector('[data-sl-done-text]');
     status.setAttribute('role', 'status');
-    status.textContent = 'Saving your enquiry. You can choose WhatsApp or call below.';
+    status.textContent = (way === 'call' ? 'Starting your call. If nothing happened, tap the number below.' : 'Opening WhatsApp. If it did not open, use the button below.');
     waBtn.querySelector('span').textContent = 'Continue on WhatsApp';
     tel.hidden = false;
     form.hidden = true;
     done.hidden = false;
     dialog.scrollTop = 0;
-    waBtn.focus();
+    (way === 'call' ? tel : waBtn).focus();
+    // Open straight from the button press, so the browser does not treat it as a pop-up.
+    if (way === 'call') location.href = tel.getAttribute('href');
+    else openWhatsApp(url);
     var currentSubmission = {};
     state.submission = currentSubmission;
     var timer = setTimeout(function () {
@@ -316,7 +322,7 @@
       clearTimeout(timer);
       if (state.submission !== currentSubmission) return;
       status.textContent = saved
-        ? 'Your enquiry has been saved. How would you like to contact us?'
+        ? 'Your enquiry has been saved.'
         : 'We could not confirm your enquiry was saved. Please continue on WhatsApp and press Send, or call us.';
     });
   }
@@ -330,13 +336,27 @@
       source: opts.source || 'WhatsApp button',
       details: opts.details || {},
       choose: true,
+      callFirst: opts.callFirst === true,
       whatsapp: /^\d{7,15}$/.test(opts.whatsapp || '') ? opts.whatsapp : '',
       tel: clean(opts.tel, 20),
       telDisplay: clean(opts.telDisplay, 30)
     };
     form.reset();
-    form.querySelector('[data-sl-submit]').innerHTML = '<span>' + (state.choose ? 'Continue' : 'Continue to WhatsApp') +
-      '</span><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    var arrowIcon = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    var main = form.querySelector('[data-sl-submit]');
+    var alt = form.querySelector('[data-sl-alt]');
+    var setButton = function (button, way, label) {
+      button.setAttribute('data-sl-way', way);
+      button.innerHTML = '<span>' + label + '</span>' + arrowIcon;
+    };
+    // Someone who pressed a phone link gets Call first; everyone else gets WhatsApp first.
+    if (state.callFirst) {
+      setButton(main, 'call', 'Call us now');
+      setButton(alt, 'wa', 'Message us on WhatsApp');
+    } else {
+      setButton(main, 'wa', 'Send on WhatsApp');
+      setButton(alt, 'call', 'No WhatsApp? Call us');
+    }
     form.hidden = false;
     dialog.querySelector('.sl-done').hidden = true;
     showError('');
@@ -350,7 +370,7 @@
 
     if (typeof dialog.showModal === 'function') dialog.showModal();
     else dialog.setAttribute('open', '');
-    var first = saved.name ? (saved.phone ? form.querySelector('.sl-submit') : form.elements.phone) : form.elements.name;
+    var first = saved.name ? (saved.phone ? form.querySelector('[data-sl-submit]') : form.elements.phone) : form.elements.name;
     if (first && window.matchMedia('(pointer: fine)').matches) first.focus();
   }
 
@@ -405,6 +425,7 @@
       subject: a.getAttribute('data-lead-subject') || '',
       source: a.getAttribute('data-lead-source') || buttonLabel(a, 'Call button'),
       tel: number,
+      callFirst: true,
       telDisplay: clean(a.textContent, 30).match(/[+\d][\d\s-]{6,}/) ? clean(a.textContent, 30).match(/[+\d][\d\s-]{6,}/)[0] : number
     });
   });
